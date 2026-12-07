@@ -64,4 +64,12 @@ jobs:
             Write-Host "ERROR: No .nupkg files found in artifacts directory!"
             exit 1
           }
-          dotnet nuget push "./artifacts/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          foreach ($file in $files) {
+            Write-Host "Pushing $($file.FullName)"
+            dotnet nuget push $file.FullName --source https://api.nuget.org/v3/index.json --skip-duplicate
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "ERROR: Push failed for $($file.Name)"
+              exit $LASTEXITCODE
+            }
+          }
+          Write-Host "Successfully pushed all packages"
