@@ -1,6 +1,6 @@
 tzdata.NET
 Copyright (c) 2026 Martin Pelletier
-https://github.com/mpbizdev/tzdata.NET
+https://github.com/mpsoftdev/tzdata.NET
 
 While we certainly hope this software is useful, none of the authors or
 contributors place any guarantees as to the accuracy of the data or the

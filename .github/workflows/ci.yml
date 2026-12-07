@@ -9,13 +9,23 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             8.0.x
             9.0.x
             10.0.x
-      - run: dotnet restore
-      - run: dotnet build -c Release --no-restore
-      - run: dotnet test -c Release --no-build
+      - name: Install dependencies
+        run: dotnet restore tzdata.NET.slnx --nologo --locked-mode
+
+      - name: Build
+        run: dotnet build -c Release --nologo --no-restore
+      - name: Test .NET Framework 4.6.2
+        run: dotnet test --test-modules "test/**/bin/Release/net462/*.Tests.dll" --logger "trx"
+      - name: Test .NET 8.0
+        run: dotnet test --test-modules "test/**/bin/Release/net8.0/*.Tests.dll" --logger "trx"
+      - name: Test .NET 9.0
+        run: dotnet test --test-modules "test/**/bin/Release/net9.0/*.Tests.dll" --logger "trx"
+      - name: Test .NET 10.0
+        run: dotnet test --test-modules "test/**/bin/Release/net10.0/*.Tests.dll" --logger "trx"

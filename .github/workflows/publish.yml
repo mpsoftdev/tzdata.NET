@@ -3,6 +3,12 @@ name: Publish
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (e.g., 1.0.0)'
+        required: true
+        type: string
 
 jobs:
   publish:
@@ -18,11 +24,9 @@ jobs:
             8.0.x
             9.0.x
             10.0.x
-      - name: Version from tag
-        shell: pwsh
+      - name: Set version
         run: |
-          $v = $env:GITHUB_REF_NAME.TrimStart('v')
-          "VERSION=$v" >> $env:GITHUB_ENV
+          echo "VERSION=${{ github.event.inputs.version }}" >> $env:GITHUB_ENV
       - run: dotnet restore
       - run: dotnet build -c Release --no-restore -p:Version=$env:VERSION
       - run: dotnet test -c Release --no-build
