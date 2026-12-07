@@ -39,6 +39,8 @@ jobs:
       - name: Test
         run: dotnet test -c Release --no-build --logger "trx"
       - name: Pack
-        run: dotnet pack src/tzdata.NET/tzdata.NET.csproj -c Release --no-build -p:Version=$env:VERSION -o artifacts
+        run: dotnet pack src/tzdata.NET/tzdata.NET.csproj -c Release --no-build -p:Version=$env:VERSION -o ./artifacts
+      - name: List artifacts
+        run: ls -la ./artifacts
       - name: Publish to NuGet
-        run: dotnet nuget push "artifacts/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: dotnet nuget push "./artifacts/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate
