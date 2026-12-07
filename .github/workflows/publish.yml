@@ -32,15 +32,29 @@ jobs:
             $tag = "${{ github.ref }}".Replace("refs/tags/", "")
             echo "VERSION=$tag" >> $env:GITHUB_ENV
           }
+          Write-Host "VERSION is: $env:VERSION"
       - name: Install dependencies
         run: dotnet restore tzdata.NET.slnx --nologo
       - name: Build
         run: dotnet build -c Release --nologo --no-restore
       - name: Test
-        run: dotnet test -c Release --no-build --logger "trx"
+        run: dotnet test -c Release --no-build --logger "trx" --verbosity normal
       - name: Pack
-        run: dotnet pack src/tzdata.NET/tzdata.NET.csproj -c Release --no-build -p:Version=$env:VERSION -o ./artifacts
+        run: |
+          Write-Host "Packing with version: $env:VERSION"
+          dotnet pack src/tzdata.NET/tzdata.NET.csproj -c Release --no-build -p:Version=$env:VERSION -o ./artifacts --verbosity normal
       - name: List artifacts
-        run: Get-ChildItem -Path ./artifacts -Recurse
+        run: |
+          if (Test-Path ./artifacts) {
+            Get-ChildItem -Path ./artifacts -Recurse
+          } else {
+            Write-Host "ERROR: artifacts directory does not exist!"
+          }
       - name: Publish to NuGet
-        run: dotnet nuget push "./artifacts/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: |
+          $files = Get-ChildItem -Path ./artifacts -Filter "*.nupkg" -ErrorAction SilentlyContinue
+          if ($files.Count -eq 0) {
+            Write-Host "ERROR: No .nupkg files found in artifacts directory!"
+            exit 1
+          }
+          dotnet nuget push "./artifacts/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate
