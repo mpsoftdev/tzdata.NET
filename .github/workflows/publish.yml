@@ -38,21 +38,28 @@ jobs:
       - name: Build
         run: dotnet build -c Release --nologo --no-restore
       - name: Test
-        run: dotnet test -c Release --no-build --logger "trx" --verbosity normal
+        run: dotnet test -c Release --no-build --logger "trx"
       - name: Pack
         run: |
           Write-Host "Packing with version: $env:VERSION"
-          dotnet pack src/tzdata.NET/tzdata.NET.csproj -c Release --no-build -p:Version=$env:VERSION -o ./artifacts --verbosity normal
+          dotnet pack src/tzdata.NET/tzdata.NET.csproj -c Release -p:Version=$env:VERSION -o ./artifacts
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "ERROR: Pack command failed with exit code $LASTEXITCODE"
+            exit $LASTEXITCODE
+          }
       - name: List artifacts
         run: |
           if (Test-Path ./artifacts) {
+            Write-Host "Artifacts directory contents:"
             Get-ChildItem -Path ./artifacts -Recurse
           } else {
             Write-Host "ERROR: artifacts directory does not exist!"
+            exit 1
           }
       - name: Publish to NuGet
         run: |
           $files = Get-ChildItem -Path ./artifacts -Filter "*.nupkg" -ErrorAction SilentlyContinue
+          Write-Host "Found $($files.Count) .nupkg files"
           if ($files.Count -eq 0) {
             Write-Host "ERROR: No .nupkg files found in artifacts directory!"
             exit 1
