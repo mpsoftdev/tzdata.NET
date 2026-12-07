@@ -41,6 +41,6 @@ jobs:
       - name: Pack
         run: dotnet pack src/tzdata.NET/tzdata.NET.csproj -c Release --no-build -p:Version=$env:VERSION -o ./artifacts
       - name: List artifacts
-        run: ls -la ./artifacts
+        run: Get-ChildItem -Path ./artifacts -Recurse
       - name: Publish to NuGet
         run: dotnet nuget push "./artifacts/*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate
