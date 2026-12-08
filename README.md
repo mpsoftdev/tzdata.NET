@@ -4,7 +4,7 @@ A lightweight .NET library that downloads, parses and queries the IANA Time Zone
 
 It is meant as a **companion** to libraries such as TimeZoneConverter, not a replacement. Its main feature is that the data can be updated at runtime, without waiting for a new library release.
 
-Targets: .NET Standard 2.0, .NET Framework 4.6.2, .NET 8, .NET 9, .NET 10.
+Targets: .NET Standard 2.0, .NET Framework 4.6.2, .NET 8, .NET 9, .NET 10, .NET 11.
 
 ## Features
 
