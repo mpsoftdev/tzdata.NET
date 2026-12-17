@@ -52,9 +52,13 @@ namespace tzdata
             if (last.RulesName != null && data.Rules.TryGetValue(last.RulesName, out var lastRules))
                 openEnded = !lastRules.Exists(r => r.ToYear == int.MaxValue);
 
-            var rules = UsesYearRules
-                ? BuildYearRules(steps, baseOffset, throughYear, openEnded)
-                : BuildRules(steps, baseOffset, throughYear, openEnded);
+            // Rules that repeat forever end in one open-ended floating rule. Anything else is generated up to throughYear.
+            var withTail = TryCreateWithFloatingTail(data, zone, id, steps, baseOffset, throughYear);
+
+            if (withTail != null)
+                return withTail;
+
+            var rules = BuildHistory(steps, baseOffset, throughYear, openEnded);
 
             return TimeZoneInfo.CreateCustomTimeZone(id, baseOffset, id, id, id, rules.ToArray());
         }

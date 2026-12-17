@@ -85,7 +85,7 @@ var db = TzDb.FromDirectory(@"C:\data\tz");
 - Rule resolution evaluates transitions from the tz source rules; it is not a full re-implementation of `zic` and has not been validated against every zone in the database.
 - `TzRuleInfo.ValidFrom`/`ValidUntil` reflect the nearest transition or zone-line boundary.
 - Unknown zone IDs throw `ArgumentException`.
-- `ToTimeZoneInfo`: `BaseUtcOffset` is the latest standard offset and earlier offsets are expressed as daylight deltas, so UTC offsets are exact but `IsDaylightSavingTime` is only reliable for the current era. A change between two offsets that are both different from the base offset is applied at the start of the local day. Offsets are limited to +/-14 hours. Zones whose rules never end are generated up to `throughYear` (default: 10 years ahead).
+- `ToTimeZoneInfo`: `BaseUtcOffset` is the latest standard offset and earlier offsets are expressed as daylight deltas, so UTC offsets are exact but `IsDaylightSavingTime` is only reliable for the current era. A change between two offsets that are both different from the base offset is applied at the start of the local day. Offsets are limited to +/-14 hours. Rules that repeat forever (for example the second Sunday of March and the first Sunday of November) end in one open-ended rule with floating transitions. When the repeating rules cannot be expressed that way (for example `Sun>=2`, or a change that lands on another day in standard time), they are generated year by year up to `throughYear` (default: 10 years ahead) and the zone keeps its base offset after that. Zones with more than one daylight period in a year, such as Ramadan suspensions, are not exact.
 
 ## Testing
 

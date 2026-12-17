@@ -415,6 +415,143 @@ namespace tzdata.Tests
             }
         }
 
+        // ---- ToTimeZoneInfo: ongoing rules end in an open-ended floating rule ----
+
+        private static void AssertYearMatches(TzDb db, string id, TimeZoneInfo tz, int year)
+        {
+            for (int month = 1; month <= 12; month++)
+            {
+                var from = Utc(year, month, 1);
+
+                AssertOffsetsMatch(db, id, tz, from, from.AddMonths(1), TimeSpan.FromMinutes(30));
+            }
+        }
+
+        private static TimeZoneInfo.AdjustmentRule LastRule(TimeZoneInfo tz)
+        {
+            var rules = tz.GetAdjustmentRules();
+
+            return rules[rules.Length - 1];
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_OngoingRules_EndWithOpenFloatingRule()
+        {
+            var db = TestData.LoadSample();
+            var tz = db.ToTimeZoneInfo("America/New_York", 2030);
+            var last = LastRule(tz);
+
+            Assert.AreEqual(new DateTime(2007, 1, 1), last.DateStart);
+            Assert.AreEqual(DateTime.MaxValue.Date, last.DateEnd);
+            Assert.AreEqual(TimeSpan.FromHours(1), last.DaylightDelta);
+
+            var start = last.DaylightTransitionStart;
+            var end = last.DaylightTransitionEnd;
+
+            Assert.IsFalse(start.IsFixedDateRule);
+            Assert.AreEqual(3, start.Month);
+            Assert.AreEqual(2, start.Week);
+            Assert.AreEqual(DayOfWeek.Sunday, start.DayOfWeek);
+            Assert.AreEqual(TimeSpan.FromHours(2), start.TimeOfDay.TimeOfDay);
+
+            Assert.IsFalse(end.IsFixedDateRule);
+            Assert.AreEqual(11, end.Month);
+            Assert.AreEqual(1, end.Week);
+            Assert.AreEqual(DayOfWeek.Sunday, end.DayOfWeek);
+            Assert.AreEqual(TimeSpan.FromHours(2), end.TimeOfDay.TimeOfDay);
+
+            // Well past throughYear (2030).
+            foreach (var year in new[] { 2031, 2100, 2500 })
+                AssertYearMatches(db, "America/New_York", tz, year);
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_OngoingRulesInUtc_AreConvertedToLocalTimes()
+        {
+            var db = LoadContent(
+                "Rule EU 1981 max - Mar lastSun 1:00u 1:00 S\n" +
+                "Rule EU 1996 max - Oct lastSun 1:00u 0 -\n" +
+                "Zone Test/EU 1:00 EU CE%sT\n");
+            var tz = db.ToTimeZoneInfo("Test/EU", 2030);
+            var last = LastRule(tz);
+
+            Assert.AreEqual(DateTime.MaxValue.Date, last.DateEnd);
+
+            // 01:00 UTC is 02:00 in standard time and 03:00 in daylight time (UTC+2).
+            Assert.AreEqual(5, last.DaylightTransitionStart.Week);
+            Assert.AreEqual(TimeSpan.FromHours(2), last.DaylightTransitionStart.TimeOfDay.TimeOfDay);
+            Assert.AreEqual(5, last.DaylightTransitionEnd.Week);
+            Assert.AreEqual(TimeSpan.FromHours(3), last.DaylightTransitionEnd.TimeOfDay.TimeOfDay);
+
+            AssertYearMatches(db, "Test/EU", tz, 2031);
+            AssertYearMatches(db, "Test/EU", tz, 2100);
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_OngoingRules_SouthernHemisphere_AreOpenEnded()
+        {
+            var db = LoadContent(
+                "Rule AN 2008 max - Apr Sun>=1 2:00s 0 S\n" +
+                "Rule AN 2008 max - Oct Sun>=1 2:00s 1:00 D\n" +
+                "Zone Test/AN 10:00 AN AE%sT\n");
+            var tz = db.ToTimeZoneInfo("Test/AN", 2030);
+
+            Assert.AreEqual(DateTime.MaxValue.Date, LastRule(tz).DateEnd);
+
+            AssertYearMatches(db, "Test/AN", tz, 2031);
+            AssertYearMatches(db, "Test/AN", tz, 2100);
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_OngoingRules_NegativeSave_AreOpenEnded()
+        {
+            // Ireland: the standard offset is the summer one and winter is a negative save.
+            var db = LoadContent(
+                "Rule Eire 1981 max - Mar lastSun 1:00u 0 -\n" +
+                "Rule Eire 1996 max - Oct lastSun 1:00u -1:00 -\n" +
+                "Zone Test/Dub 1:00 Eire IST/GMT\n");
+            var tz = db.ToTimeZoneInfo("Test/Dub", 2030);
+            var last = LastRule(tz);
+
+            Assert.AreEqual(DateTime.MaxValue.Date, last.DateEnd);
+            Assert.AreEqual(TimeSpan.FromHours(-1), last.DaylightDelta);
+
+            AssertYearMatches(db, "Test/Dub", tz, 2031);
+            AssertYearMatches(db, "Test/Dub", tz, 2100);
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_OngoingRulesNotExpressibleAsWeeks_KeepPerYearRules()
+        {
+            // "Sun>=2" is not the first, second, ... Sunday of the month.
+            var db = LoadContent(
+                "Rule Odd 2000 max - Mar Sun>=2 2:00 1:00 S\n" +
+                "Rule Odd 2000 max - Oct Sun>=1 2:00 0 -\n" +
+                "Zone Test/Odd 1:00 Odd CE%sT\n");
+            var tz = db.ToTimeZoneInfo("Test/Odd", 2030);
+
+            Assert.IsTrue(LastRule(tz).DateEnd < DateTime.MaxValue.Date);
+
+            AssertYearMatches(db, "Test/Odd", tz, 2024);
+            AssertYearMatches(db, "Test/Odd", tz, 2030);
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_OngoingRulesCrossingMidnight_KeepPerYearRules()
+        {
+            // 23:00 UTC is the next day in standard time (UTC+3), which a week-of-month rule cannot express.
+            var db = LoadContent(
+                "Rule Nd 2000 max - Mar Sun>=8 23:00u 1:00 S\n" +
+                "Rule Nd 2000 max - Oct Sun>=1 2:00 0 -\n" +
+                "Zone Test/Nd 3:00 Nd XX%sT\n");
+            var tz = db.ToTimeZoneInfo("Test/Nd", 2030);
+
+            Assert.IsTrue(LastRule(tz).DateEnd < DateTime.MaxValue.Date);
+
+            AssertYearMatches(db, "Test/Nd", tz, 2024);
+            AssertYearMatches(db, "Test/Nd", tz, 2030);
+        }
+
         [TestMethod]
         public void ToTimeZoneInfo_ZoneEras_KeepsHistoricalOffsets()
         {

@@ -169,8 +169,9 @@ namespace tzdata
         /// <see cref="TimeZoneInfo.CreateCustomTimeZone(string, TimeSpan, string, string, string, TimeZoneInfo.AdjustmentRule[])"/>.
         /// </summary>
         /// <param name="id">A zone or alias.</param>
-        /// <param name="throughYear">Last year for which rules are generated (default: ten years from now). Zones whose
-        /// rules never end keep their base offset after that year.</param>
+        /// <param name="throughYear">Last year for which rules are generated (default: ten years from now). Rules that repeat
+        /// forever end in one open-ended rule. Repeating rules that cannot be expressed that way keep their base offset
+        /// after that year.</param>
         public TimeZoneInfo ToTimeZoneInfo(string id, int? throughYear = null)
         {
             if (!IsKnown(id))
