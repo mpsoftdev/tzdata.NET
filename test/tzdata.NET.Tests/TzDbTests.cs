@@ -150,33 +150,33 @@ namespace tzdata.Tests
         [TestMethod]
         public void GetRule_Summer_IsDaylightSaving()
         {
-            var info = TestData.LoadSample().GetRule("America/New_York", Utc(2024, 7, 1, 12));
+            var rule = TestData.LoadSample().GetRule("America/New_York", Utc(2024, 7, 1, 12));
 
-            Assert.AreEqual("America/New_York", info.ZoneId);
-            Assert.AreEqual("America/New_York", info.CanonicalId);
-            Assert.AreEqual(TimeSpan.FromHours(-5), info.StandardOffset);
-            Assert.AreEqual(TimeSpan.FromHours(1), info.SaveOffset);
-            Assert.AreEqual(TimeSpan.FromHours(-4), info.TotalOffset);
-            Assert.IsTrue(info.IsDaylightSaving);
-            Assert.AreEqual("EDT", info.Abbreviation);
-            Assert.AreEqual("E%sT", info.Format);
-            Assert.AreEqual("US", info.RuleName);
-            Assert.AreEqual("D", info.Letter);
-            Assert.AreEqual(Utc(2024, 3, 10, 7), info.ValidFrom);
-            Assert.AreEqual(Utc(2024, 11, 3, 6), info.ValidUntil);
+            Assert.AreEqual("America/New_York", rule.ZoneId);
+            Assert.AreEqual("America/New_York", rule.CanonicalId);
+            Assert.AreEqual(TimeSpan.FromHours(-5), rule.StandardOffset);
+            Assert.AreEqual(TimeSpan.FromHours(1), rule.SaveOffset);
+            Assert.AreEqual(TimeSpan.FromHours(-4), rule.TotalOffset);
+            Assert.IsTrue(rule.IsDaylightSaving);
+            Assert.AreEqual("EDT", rule.Abbreviation);
+            Assert.AreEqual("E%sT", rule.Format);
+            Assert.AreEqual("US", rule.RuleName);
+            Assert.AreEqual("D", rule.Letter);
+            Assert.AreEqual(Utc(2024, 3, 10, 7), rule.ValidFrom);
+            Assert.AreEqual(Utc(2024, 11, 3, 6), rule.ValidUntil);
         }
 
         [TestMethod]
         public void GetRule_Winter_IsStandardTime()
         {
-            var info = TestData.LoadSample().GetRule("America/New_York", Utc(2024, 1, 15, 12));
+            var rule = TestData.LoadSample().GetRule("America/New_York", Utc(2024, 1, 15, 12));
 
-            Assert.AreEqual(TimeSpan.Zero, info.SaveOffset);
-            Assert.AreEqual(TimeSpan.FromHours(-5), info.TotalOffset);
-            Assert.IsFalse(info.IsDaylightSaving);
-            Assert.AreEqual("EST", info.Abbreviation);
-            Assert.AreEqual(Utc(2023, 11, 5, 6), info.ValidFrom);
-            Assert.AreEqual(Utc(2024, 3, 10, 7), info.ValidUntil);
+            Assert.AreEqual(TimeSpan.Zero, rule.SaveOffset);
+            Assert.AreEqual(TimeSpan.FromHours(-5), rule.TotalOffset);
+            Assert.IsFalse(rule.IsDaylightSaving);
+            Assert.AreEqual("EST", rule.Abbreviation);
+            Assert.AreEqual(Utc(2023, 11, 5, 6), rule.ValidFrom);
+            Assert.AreEqual(Utc(2024, 3, 10, 7), rule.ValidUntil);
         }
 
         [TestMethod]
@@ -193,11 +193,11 @@ namespace tzdata.Tests
         [TestMethod]
         public void GetRule_Alias_ResolvesToCanonical()
         {
-            var info = TestData.LoadSample().GetRule("US/Eastern", Utc(2024, 7, 1));
+            var rule = TestData.LoadSample().GetRule("US/Eastern", Utc(2024, 7, 1));
 
-            Assert.AreEqual("US/Eastern", info.ZoneId);
-            Assert.AreEqual("America/New_York", info.CanonicalId);
-            Assert.AreEqual("EDT", info.Abbreviation);
+            Assert.AreEqual("US/Eastern", rule.ZoneId);
+            Assert.AreEqual("America/New_York", rule.CanonicalId);
+            Assert.AreEqual("EDT", rule.Abbreviation);
         }
 
         [TestMethod]
@@ -211,13 +211,13 @@ namespace tzdata.Tests
         [TestMethod]
         public void GetRule_FixedZone_IsUnbounded()
         {
-            var info = TestData.LoadSample().GetRule("Etc/UTC", Utc(2024, 1, 1));
+            var rule = TestData.LoadSample().GetRule("Etc/UTC", Utc(2024, 1, 1));
 
-            Assert.AreEqual("UTC", info.Abbreviation);
-            Assert.AreEqual(TimeSpan.Zero, info.TotalOffset);
-            Assert.IsNull(info.RuleName);
-            Assert.IsNull(info.ValidFrom);
-            Assert.IsNull(info.ValidUntil);
+            Assert.AreEqual("UTC", rule.Abbreviation);
+            Assert.AreEqual(TimeSpan.Zero, rule.TotalOffset);
+            Assert.IsNull(rule.RuleName);
+            Assert.IsNull(rule.ValidFrom);
+            Assert.IsNull(rule.ValidUntil);
         }
 
         [TestMethod]
@@ -241,9 +241,9 @@ namespace tzdata.Tests
         [TestMethod]
         public void GetRule_UntilInUtc()
         {
-            var info = TestData.LoadSample().GetRule("Test/UntilU", Utc(1999, 1, 1));
+            var rule = TestData.LoadSample().GetRule("Test/UntilU", Utc(1999, 1, 1));
 
-            Assert.AreEqual(Utc(2000, 1, 1, 2), info.ValidUntil);
+            Assert.AreEqual(Utc(2000, 1, 1, 2), rule.ValidUntil);
         }
 
         [TestMethod]
@@ -261,17 +261,202 @@ namespace tzdata.Tests
         [TestMethod]
         public void GetRule_FixedSave_IsDaylightSaving()
         {
-            var info = TestData.LoadSample().GetRule("Test/FixedDst", Utc(2024, 1, 1));
+            var rule = TestData.LoadSample().GetRule("Test/FixedDst", Utc(2024, 1, 1));
 
-            Assert.IsTrue(info.IsDaylightSaving);
-            Assert.AreEqual(TimeSpan.FromHours(2), info.TotalOffset);
-            Assert.AreEqual("XST", info.Abbreviation);
+            Assert.IsTrue(rule.IsDaylightSaving);
+            Assert.AreEqual(TimeSpan.FromHours(2), rule.TotalOffset);
+            Assert.AreEqual("XST", rule.Abbreviation);
         }
 
         [TestMethod]
         public void GetRule_Unknown_Throws()
         {
             Assert.ThrowsExactly<ArgumentException>(() => TestData.LoadSample().GetRule("Nowhere/Land", Utc(2024, 1, 1)));
+        }
+
+        [TestMethod]
+        public void GetRule_AtTimeInUtc()
+        {
+            var db = LoadContent(
+                "Rule EU 1981 max - Mar lastSun 1:00u 1:00 S\n" +
+                "Rule EU 1996 max - Oct lastSun 1:00u 0 -\n" +
+                "Zone Test/EU 1:00 EU CE%sT\n");
+
+            var rule = db.GetRule("Test/EU", Utc(2024, 7, 1));
+
+            Assert.AreEqual("CEST", rule.Abbreviation);
+            Assert.AreEqual(Utc(2024, 3, 31, 1), rule.ValidFrom);
+            Assert.AreEqual(Utc(2024, 10, 27, 1), rule.ValidUntil);
+        }
+
+        [TestMethod]
+        public void GetRule_AtTimeInStandardTime()
+        {
+            var db = LoadContent(
+                "Rule AN 2008 max - Apr Sun>=1 2:00s 0 S\n" +
+                "Rule AN 2008 max - Oct Sun>=1 2:00s 1:00 D\n" +
+                "Zone Test/AN 10:00 AN AE%sT\n");
+
+            var rule = db.GetRule("Test/AN", Utc(2024, 7, 1));
+
+            Assert.AreEqual("AEST", rule.Abbreviation);
+            Assert.AreEqual(Utc(2024, 4, 6, 16), rule.ValidFrom);
+            Assert.AreEqual(Utc(2024, 10, 5, 16), rule.ValidUntil);
+        }
+
+        private static TzDb LoadContent(string content)
+        {
+            string dir = TempDir.Create();
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "northamerica"), content);
+                return TzDb.FromDirectory(dir, TestData.SampleFiles);
+            }
+            finally
+            {
+                TempDir.Delete(dir);
+            }
+        }
+
+        // ---- ToTimeZoneInfo ----
+
+        private static void AssertOffsetsMatch(TzDb db, string id, TimeZoneInfo tz, DateTimeOffset from, DateTimeOffset to, TimeSpan step)
+        {
+            for (var t = from; t < to; t = t.Add(step))
+                Assert.AreEqual(db.GetRule(id, t).TotalOffset, tz.GetUtcOffset(t), id + " at " + t.ToString("u"));
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_MatchesGetRule_AroundTransitions()
+        {
+            var db = TestData.LoadSample();
+            var tz = db.ToTimeZoneInfo("America/New_York", 2030);
+
+            Assert.AreEqual(TimeSpan.FromHours(-5), tz.BaseUtcOffset);
+
+            var instants = new[]
+            {
+                Utc(2024, 3, 10, 6, 59), Utc(2024, 3, 10, 7), Utc(2024, 11, 3, 5, 59), Utc(2024, 11, 3, 6),
+                Utc(2007, 3, 11, 6, 59), Utc(2007, 3, 11, 7), Utc(2007, 11, 4, 5, 59), Utc(2007, 11, 4, 6),
+                Utc(2024, 7, 1), Utc(2024, 1, 15), Utc(1980, 7, 1), Utc(2029, 7, 1)
+            };
+
+            foreach (var t in instants)
+                Assert.AreEqual(db.GetRule("America/New_York", t).TotalOffset, tz.GetUtcOffset(t), t.ToString("u"));
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_MatchesGetRule_OverSeveralYears()
+        {
+            var db = TestData.LoadSample();
+            var tz = db.ToTimeZoneInfo("America/New_York", 2030);
+
+            AssertOffsetsMatch(db, "America/New_York", tz, Utc(2005, 1, 1), Utc(2012, 1, 1), TimeSpan.FromHours(6));
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_SouthernHemisphere_MatchesGetRule()
+        {
+            var db = LoadContent(
+                "Rule AN 2008 max - Apr Sun>=1 2:00s 0 S\n" +
+                "Rule AN 2008 max - Oct Sun>=1 2:00s 1:00 D\n" +
+                "Zone Test/AN 10:00 AN AE%sT\n");
+            var tz = db.ToTimeZoneInfo("Test/AN", 2030);
+
+            AssertOffsetsMatch(db, "Test/AN", tz, Utc(2007, 1, 1), Utc(2012, 1, 1), TimeSpan.FromHours(6));
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_FineSweepAroundChangeDays_MatchesGetRule()
+        {
+            var q = TimeSpan.FromMinutes(15);
+            var db = TestData.LoadSample();
+            var nyTz = db.ToTimeZoneInfo("America/New_York", 2030);
+            AssertOffsetsMatch(db, "America/New_York", nyTz, Utc(2024, 3, 9), Utc(2024, 3, 12), q);
+            AssertOffsetsMatch(db, "America/New_York", nyTz, Utc(2024, 11, 2), Utc(2024, 11, 5), q);
+
+            var an = LoadContent(
+                "Rule AN 2008 max - Apr Sun>=1 2:00s 0 S\n" +
+                "Rule AN 2008 max - Oct Sun>=1 2:00s 1:00 D\n" +
+                "Zone Test/AN 10:00 AN AE%sT\n");
+            var anTz = an.ToTimeZoneInfo("Test/AN", 2030);
+            AssertOffsetsMatch(an, "Test/AN", anTz, Utc(2024, 4, 5), Utc(2024, 4, 8), q);
+            AssertOffsetsMatch(an, "Test/AN", anTz, Utc(2024, 10, 4), Utc(2024, 10, 7), q);
+
+            var erasTz = db.ToTimeZoneInfo("Test/Eras");
+            AssertOffsetsMatch(db, "Test/Eras", erasTz, Utc(1999, 12, 31, 20), Utc(2000, 1, 1, 3), q);
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_EraOffsetAcrossYearBoundaries_MatchesGetRule()
+        {
+            var q = TimeSpan.FromMinutes(30);
+            var db = LoadContent(
+                "Zone Test/Above 3:00 - AAA 2003 Jan 1\n" +
+                "\t\t\t1:00 - BBB\n" +
+                "Zone Test/Below 1:00 - AAA 2003 Jan 1\n" +
+                "\t\t\t3:00 - BBB\n");
+
+            // .NET 10 and earlier leave a gap at each year boundary inside a multi-year rule with a positive delta.
+            // Only the per-year rules used on .NET 11 and later are exact there.
+            var perYearRules = Environment.Version.Major >= 11;
+
+            foreach (var id in new[] { "Test/Above", "Test/Below" })
+            {
+                if (id == "Test/Above" && !perYearRules)
+                    continue;
+
+                var tz = db.ToTimeZoneInfo(id, 2030);
+
+                AssertOffsetsMatch(db, id, tz, Utc(2000, 12, 31, 12), Utc(2001, 1, 1, 12), q);
+                AssertOffsetsMatch(db, id, tz, Utc(2001, 12, 31, 12), Utc(2002, 1, 1, 12), q);
+                AssertOffsetsMatch(db, id, tz, Utc(2002, 12, 31, 12), Utc(2003, 1, 1, 12), q);
+                AssertOffsetsMatch(db, id, tz, Utc(2003, 12, 31, 12), Utc(2004, 1, 1, 12), q);
+            }
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_ZoneEras_KeepsHistoricalOffsets()
+        {
+            var db = TestData.LoadSample();
+            var tz = db.ToTimeZoneInfo("Test/Eras");
+
+            Assert.AreEqual(TimeSpan.FromHours(2), tz.BaseUtcOffset);
+            Assert.AreEqual(TimeSpan.FromHours(1), tz.GetUtcOffset(Utc(1999, 12, 31, 22, 59)));
+            Assert.AreEqual(TimeSpan.FromHours(2), tz.GetUtcOffset(Utc(1999, 12, 31, 23)));
+            Assert.AreEqual(TimeSpan.FromHours(2), tz.GetUtcOffset(Utc(2024, 6, 1)));
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_FixedZone_HasNoRules()
+        {
+            var tz = TestData.LoadSample().ToTimeZoneInfo("Etc/UTC");
+
+            Assert.AreEqual(TimeSpan.Zero, tz.BaseUtcOffset);
+            Assert.AreEqual(0, tz.GetAdjustmentRules().Length);
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_FixedSave_NeverEnds()
+        {
+            var tz = TestData.LoadSample().ToTimeZoneInfo("Test/FixedDst");
+
+            Assert.AreEqual(TimeSpan.FromHours(2), tz.GetUtcOffset(Utc(2024, 1, 1)));
+            Assert.AreEqual(TimeSpan.FromHours(2), tz.GetUtcOffset(Utc(2200, 1, 1)));
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_Alias_UsesAliasId()
+        {
+            var tz = TestData.LoadSample().ToTimeZoneInfo("US/Eastern", 2030);
+
+            Assert.AreEqual("US/Eastern", tz.Id);
+        }
+
+        [TestMethod]
+        public void ToTimeZoneInfo_Unknown_Throws()
+        {
+            Assert.ThrowsExactly<ArgumentException>(() => TestData.LoadSample().ToTimeZoneInfo("Nowhere/Land"));
         }
 
         // ---- LoadAsync / versioning ----

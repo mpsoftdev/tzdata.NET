@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -16,6 +15,14 @@ namespace tzdata
             public DateTime? Next;
         }
 
+        /// <summary>
+        /// Returns the canonical zone identifier for the specified identifier.
+        /// </summary>
+        /// <remarks>Resolution follows links up to ten times and stops when the identifier identifies an
+        /// existing zone.</remarks>
+        /// <param name="data">The time zone data containing links and zones.</param>
+        /// <param name="id">The zone identifier or link identifier to resolve.</param>
+        /// <returns>The canonical zone identifier, or the identifier reached after the resolution limit.</returns>
         public static string Canonical(TzData data, string id)
         {
             int guard = 0;
@@ -26,6 +33,15 @@ namespace tzdata
             return id;
         }
 
+        /// <summary>
+        /// Resolves time-zone data for a zone identifier and UTC date and time.
+        /// </summary>
+        /// <param name="data">The time-zone data used to resolve the identifier and rules.</param>
+        /// <param name="id">The time-zone identifier.</param>
+        /// <param name="utc">The UTC date and time to resolve.</param>
+        /// <returns>The resolved time-zone rule information.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="id"/> is not a known time zone.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when no applicable zone line is found.</exception>
         public static TzRuleInfo Resolve(TzData data, string id, DateTime utc)
         {
             string canonical = Canonical(data, id);
@@ -88,7 +104,13 @@ namespace tzdata
             return a.Value < b.Value ? a : b;
         }
 
-        private static DateTime UntilUtc(TzData data, TzZoneLine line)
+        /// <summary>
+        /// Converts the zone line's local until value to UTC.
+        /// </summary>
+        /// <param name="data">The TZ data used to resolve the applicable zone state.</param>
+        /// <param name="line">The TZ zone line whose until value is converted.</param>
+        /// <returns>The UTC DateTime represented by the zone line's until value.</returns>
+        internal static DateTime UntilUtc(TzData data, TzZoneLine line)
         {
             var local = line.UntilLocal.Value;
 
@@ -103,43 +125,36 @@ namespace tzdata
             return std - StateAt(data, line, std).Save;
         }
 
+        /// <summary>
+        /// Determines the timezone state applicable at the specified UTC time.
+        /// </summary>
+        /// <remarks>Returns the zone line's fixed save and an empty letter designation when no matching
+        /// rules are available.</remarks>
+        /// <param name="data">The timezone data containing the available rules.</param>
+        /// <param name="line">The timezone zone line that identifies the applicable rules and fixed offset.</param>
+        /// <param name="t">The UTC time for which to determine the timezone state.</param>
+        /// <returns>The timezone state, including its offset adjustment, letter designation, start time, and next transition.</returns>
         private static State StateAt(TzData data, TzZoneLine line, DateTime t)
         {
             if (line.RulesName == null || !data.Rules.TryGetValue(line.RulesName, out var rules))
                 return new State { Save = line.FixedSave, Letter = "" };
 
             int endYear = Math.Min(t.Year + 2, 9998);
-            int minYear = rules.Min(r => r.FromYear);
-            var trans = new List<KeyValuePair<DateTime, TzRule>>();
-
-            foreach (var r in rules)
-            {
-                int to = Math.Min(r.ToYear, endYear);
-
-                for (int y = Math.Max(r.FromYear, 1); y <= to; y++)
-                    trans.Add(new KeyValuePair<DateTime, TzRule>(r.Day.Resolve(y, r.Month).Add(r.AtTime), r));
-            }
-
-            trans.Sort((a, b) => a.Key.CompareTo(b.Key));
 
             var initial = rules.Where(r => r.Save == TimeSpan.Zero).OrderBy(r => r.FromYear).FirstOrDefault();
             var state = new State { Save = TimeSpan.Zero, Letter = initial?.Letter ?? "", RuleName = line.RulesName };
 
-            foreach (var kv in trans)
+            foreach (var transition in TzTransitions.FromRules(rules, line.StandardOffset, endYear))
             {
-                var r = kv.Value;
-                DateTime u = r.AtType == 'u' ? kv.Key
-                    : r.AtType == 's' ? kv.Key - line.StandardOffset
-                    : kv.Key - line.StandardOffset - state.Save;
-                if (u <= t)
+                if (transition.Utc <= t)
                 {
-                    state.Save = r.Save;
-                    state.Letter = r.Letter;
-                    state.Start = u;
+                    state.Save = transition.Save;
+                    state.Letter = transition.Letter;
+                    state.Start = transition.Utc;
                 }
                 else
                 {
-                    state.Next = u;
+                    state.Next = transition.Utc;
                     break;
                 }
             }
@@ -147,6 +162,16 @@ namespace tzdata
             return state;
         }
 
+        /// <summary>
+        /// Formats a timezone abbreviation from a format pattern.
+        /// </summary>
+        /// <remarks>Splits slash-separated patterns based on daylight saving time, replaces <c>%s</c>
+        /// with the supplied letter, and replaces <c>%z</c> with a signed UTC offset.</remarks>
+        /// <param name="format">The format pattern to process.</param>
+        /// <param name="dst">Whether daylight saving time is active.</param>
+        /// <param name="letter">The substitution letter for the <c>%s</c> pattern.</param>
+        /// <param name="total">The UTC offset used for the <c>%z</c> pattern.</param>
+        /// <returns>The formatted timezone abbreviation.</returns>
         private static string FormatAbbreviation(string format, bool dst, string letter, TimeSpan total)
         {
             int slash = format.IndexOf('/');

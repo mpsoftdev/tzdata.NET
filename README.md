@@ -14,6 +14,7 @@ Targets: .NET Standard 2.0, .NET Framework 4.6.2, .NET 8, .NET 9, .NET 10, .NET 
 - **Canonical resolver**: finds the canonical zone of an alias.
 - **Alias resolver**: lists the aliases of a canonical zone.
 - **Rule provider**: returns the rule in effect for a zone at a given instant (offsets, abbreviation, validity boundaries, rule name and letter).
+- **TimeZoneInfo conversion**: `db.ToTimeZoneInfo(id)` builds a `TimeZoneInfo` with the zone's historical offsets (see limitations).
 
 ## Usage
 
@@ -84,6 +85,7 @@ var db = TzDb.FromDirectory(@"C:\data\tz");
 - Rule resolution evaluates transitions from the tz source rules; it is not a full re-implementation of `zic` and has not been validated against every zone in the database.
 - `TzRuleInfo.ValidFrom`/`ValidUntil` reflect the nearest transition or zone-line boundary.
 - Unknown zone IDs throw `ArgumentException`.
+- `ToTimeZoneInfo`: `BaseUtcOffset` is the latest standard offset and earlier offsets are expressed as daylight deltas, so UTC offsets are exact but `IsDaylightSavingTime` is only reliable for the current era. A change between two offsets that are both different from the base offset is applied at the start of the local day. Offsets are limited to +/-14 hours. Zones whose rules never end are generated up to `throughYear` (default: 10 years ahead).
 
 ## Testing
 

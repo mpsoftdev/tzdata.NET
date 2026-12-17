@@ -46,6 +46,10 @@ namespace tzdata
     /// <summary>A "Rule" line of the tz source files.</summary>
     public sealed class TzRule
     {
+        public const char AT_TYPE_WALL_CLOCK = 'w';
+        public const char AT_TYPE_STANDARD_TIME = 's';
+        public const char AT_TYPE_UTC = 'u';
+
         public string Name { get; internal set; }
         public int FromYear { get; internal set; }
         public int ToYear { get; internal set; }
