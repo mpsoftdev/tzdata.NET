@@ -59,7 +59,7 @@ namespace tzdata.Tests
             Assert.AreEqual(int.MaxValue, rule.ToYear);
             Assert.AreEqual(3, rule.Month);
             Assert.AreEqual(TimeSpan.FromHours(2), rule.AtTime);
-            Assert.AreEqual('w', rule.AtType);
+            Assert.AreEqual(TzRule.AT_TYPE_WALL_CLOCK, rule.AtType);
             Assert.AreEqual(TimeSpan.FromHours(1), rule.Save);
             Assert.AreEqual("D", rule.Letter);
         }
@@ -73,14 +73,14 @@ namespace tzdata.Tests
             Assert.AreEqual(1990, first.FromYear);
             Assert.AreEqual(1995, first.ToYear);
             Assert.AreEqual(TimeSpan.FromMinutes(30), first.AtTime);
-            Assert.AreEqual('s', first.AtType);
+            Assert.AreEqual(TzRule.AT_TYPE_STANDARD_TIME, first.AtType);
             Assert.AreEqual(TimeSpan.FromMinutes(30), first.Save);
             Assert.AreEqual("", first.Letter);
 
             var second = data.Rules["R"][1];
             Assert.AreEqual(2000, second.FromYear);
             Assert.AreEqual(2000, second.ToYear);
-            Assert.AreEqual('u', second.AtType);
+            Assert.AreEqual(TzRule.AT_TYPE_UTC, second.AtType);
         }
 
         [TestMethod]

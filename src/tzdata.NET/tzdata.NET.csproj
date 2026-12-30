@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.0;net462;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>netstandard2.0;net47;net10.0;net11.0</TargetFrameworks>
     <Description>Lightweight library to fetch time zone data from the IANA Time Zone Database</Description>
     <Authors>Martin Pelletier</Authors>
     <PackageId>tzdata.NET</PackageId>
     <PackageTags>timezone;time;zone;time zone;iana;tzdb;olson</PackageTags>
     <PackageProjectUrl>https://github.com/mpsoftdev/tzdata.NET</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Version>1.0.1</Version>
+    <Version>2.0.0</Version>
     <LangVersion>latest</LangVersion>
     <RootNamespace>tzdata</RootNamespace>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -27,7 +27,7 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)' == 'net462'">
+  <ItemGroup Condition="'$(TargetFramework)' == 'net47'">
     <Reference Include="System.Net.Http" />
   </ItemGroup>
 
