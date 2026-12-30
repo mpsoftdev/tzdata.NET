@@ -19,12 +19,19 @@ namespace tzdata
             public TimeZoneInfo.TransitionTime End;
         }
 
-        /// <summary>Builds the rules for the years up to <paramref name="lastYear"/> with the builder of the running framework.</summary>
-        private static List<TimeZoneInfo.AdjustmentRule> BuildHistory(List<Step> steps, TimeSpan baseOffset, int lastYear, bool openEnded)
+        /// <summary>
+        /// Builds the adjustment-rule history from the specified transition steps.
+        /// </summary>
+        /// <param name="steps">The transition steps used to construct the adjustment-rule history.</param>
+        /// <param name="baseOffset">The base UTC offset applied to the transition steps.</param>
+        /// <param name="lastYear">The final year represented in the adjustment-rule history.</param>
+        /// <param name="openEnded">Whether the adjustment-rule history has no fixed end year.</param>
+        /// <returns>A list of adjustment rules representing the resulting time zone history.</returns>
+        private static List<Rule> BuildHistory(List<Step> steps, TimeSpan baseOffset, int lastYear, bool openEnded)
         {
             return UsesYearRules
                 ? BuildYearRules(steps, baseOffset, lastYear, openEnded)
-                : BuildRules(steps, baseOffset, lastYear, openEnded);
+                : BuildRules(steps, baseOffset, new DateTime(lastYear, 12, 31), openEnded);
         }
 
         /// <summary>
@@ -46,24 +53,57 @@ namespace tzdata
             // year to be part of the same pattern, so when the first year does not match the next one is tried.
             for (int year = tail.FirstYear; year <= Math.Min(tail.FirstYear + 1, throughYear); year++)
             {
-                try
-                {
-                    var rules = BuildHistory(steps, baseOffset, year - 1, false);
+                var jan1 = new DateTime(year, 1, 1);
+                var tz = TryCreateWithFloatingTail(id, steps, baseOffset, throughYear, tail, jan1, BuildHistory(steps, baseOffset, year - 1, false));
 
-                    rules.Add(TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
-                        new DateTime(year, 1, 1), DateTime.MaxValue.Date, tail.Delta, tail.Start, tail.End));
+                if (tz != null)
+                    return tz;
 
-                    var tz = TimeZoneInfo.CreateCustomTimeZone(id, baseOffset, id, id, id, rules.ToArray());
+                // .NET 10 and earlier pick a rule by its standard-time date, so a year that begins in daylight time starts
+                // under the rule of the year before, which ends daylight time at standard-time midnight: the first hour of
+                // the year comes out wrong. Starting the floating rule after the last change of the year before avoids
+                // that, as the New Year then falls inside it. .NET 11 looks at one rule per calendar year, so not there.
+                if (UsesYearRules)
+                    continue;
 
-                    if (MatchesSteps(tz, steps, year, throughYear))
-                        return tz;
-                }
-                catch (ArgumentException)
-                {
-                }
-                catch (InvalidTimeZoneException)
-                {
-                }
+                var jan1Utc = jan1 - baseOffset;
+                int last = steps.FindLastIndex(s => s.Utc < jan1Utc);
+
+                if (last < 1 || (steps[last].Utc + baseOffset).Year != year - 1)
+                    continue;
+
+                var changeDate = (steps[last].Utc + baseOffset).Date;
+
+                tz = TryCreateWithFloatingTail(id, steps, baseOffset, throughYear, tail, changeDate.AddDays(1), BuildRules(steps, baseOffset, changeDate, false));
+
+                if (tz != null)
+                    return tz;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Creates the zone from the history rules followed by the floating rule from <paramref name="tailStart"/> on.
+        /// </summary>
+        /// <returns>The time zone, or null when the rules are not valid or the result does not match the steps.</returns>
+        private static TimeZoneInfo TryCreateWithFloatingTail(string id, List<Step> steps, TimeSpan baseOffset, int throughYear, FloatingTail tail,
+            DateTime tailStart, List<Rule> history)
+        {
+            try
+            {
+                history.Add(CreateRule(tailStart, DateTime.MaxValue.Date, tail.Delta, tail.Start, tail.End));
+
+                var tz = CreateZone(id, baseOffset, history);
+
+                // The day before the floating rule is checked too, as the last change of the history can be on it.
+                return MatchesSteps(tz, steps, tailStart.AddDays(-1) - baseOffset, throughYear) ? tz : null;
+            }
+            catch (ArgumentException)
+            {
+            }
+            catch (InvalidTimeZoneException)
+            {
             }
 
             return null;
@@ -100,7 +140,7 @@ namespace tzdata
                 return false;
 
             // The first year in which only the two ongoing rules and the last zone line apply.
-            int firstYear = Math.Max(toOther[0].FromYear, toBase[0].FromYear);
+            int firstYear = Math.Max(Math.Max(toOther[0].FromYear, toBase[0].FromYear), FirstSupportedYear);
 
             foreach (var r in rules)
             {
@@ -129,7 +169,7 @@ namespace tzdata
         /// </summary>
         private static bool TryTransition(TzRule rule, TimeSpan baseOffset, TimeSpan delta, bool isStart, out TimeZoneInfo.TransitionTime transition)
         {
-            transition = default(TimeZoneInfo.TransitionTime);
+            transition = default;
 
             var time = rule.AtTime;
 
@@ -188,31 +228,43 @@ namespace tzdata
         /// </summary>
         private static bool MatchesSteps(TimeZoneInfo tz, List<Step> steps, int fromYear, int toYear)
         {
+            return MatchesSteps(tz, steps, new DateTime(fromYear, 1, 1), toYear);
+        }
+
+        /// <summary>
+        /// Compares the offsets of the time zone with the zone's steps from <paramref name="fromUtc"/> on: around every
+        /// transition, halfway between transitions, and around each New Year, where runtimes differ.
+        /// </summary>
+        private static bool MatchesSteps(TimeZoneInfo tz, List<Step> steps, DateTime fromUtc, int toYear)
+        {
             for (int i = 1; i < steps.Count; i++)
             {
                 var utc = steps[i].Utc;
 
-                if (utc.Year < fromYear)
+                if (utc < fromUtc)
                     continue;
 
                 if (utc.Year > toYear)
                     break;
 
-                if (!SameOffset(tz, steps, utc.AddMinutes(-1)) || !SameOffset(tz, steps, utc))
+                if (!IsSameOffset(tz, steps, utc.AddMinutes(-1)) || !IsSameOffset(tz, steps, utc))
                     return false;
 
                 // After the last step the zone's offsets are not known, so there is nothing to compare with.
-                if (i + 1 < steps.Count && !SameOffset(tz, steps, utc.AddTicks((steps[i + 1].Utc.Ticks - utc.Ticks) / 2)))
+                if (i + 1 < steps.Count && !IsSameOffset(tz, steps, utc.AddTicks((steps[i + 1].Utc.Ticks - utc.Ticks) / 2)))
                     return false;
             }
 
-            for (int year = fromYear; year <= Math.Min(toYear, 9998); year++)
+            // Every 15 minutes from the earliest to the latest local New Year (UTC+14 to UTC-12), in standard and daylight time.
+            int firstYear = fromUtc <= new DateTime(fromUtc.Year, 1, 1) ? fromUtc.Year : fromUtc.Year + 1;
+
+            for (int year = firstYear; year <= Math.Min(toYear, 9998); year++)
             {
                 var newYear = new DateTime(year, 1, 1);
 
-                foreach (int hours in new[] { -6, -1, 0, 6 })
+                for (int quarters = -15 * 4; quarters <= 14 * 4; quarters++)
                 {
-                    if (!SameOffset(tz, steps, newYear.AddHours(hours)))
+                    if (!IsSameOffset(tz, steps, newYear.AddMinutes(15 * quarters)))
                         return false;
                 }
             }
@@ -220,7 +272,14 @@ namespace tzdata
             return true;
         }
 
-        private static bool SameOffset(TimeZoneInfo tz, List<Step> steps, DateTime utc)
+        /// <summary>
+        /// Determines whether a time zone and the calculated step offsets match at a specified UTC time.
+        /// </summary>
+        /// <param name="tz">The time zone to evaluate.</param>
+        /// <param name="steps">The list of offset steps.</param>
+        /// <param name="utc">The UTC time at which to compare offsets.</param>
+        /// <returns><see langword="true"/> if both offsets are the same; otherwise, <see langword="false"/>.</returns>
+        private static bool IsSameOffset(TimeZoneInfo tz, List<Step> steps, DateTime utc)
         {
             return OffsetAt(steps, utc) == tz.GetUtcOffset(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)));
         }

@@ -167,6 +167,7 @@ namespace tzdata
         /// <summary>
         /// Builds a <see cref="TimeZoneInfo"/> carrying the zone's historical offsets, using
         /// <see cref="TimeZoneInfo.CreateCustomTimeZone(string, TimeSpan, string, string, string, TimeZoneInfo.AdjustmentRule[])"/>.
+        /// History is limited to 2006 and later; earlier dates use the offset in effect at the start of 2006.
         /// </summary>
         /// <param name="id">A zone or alias.</param>
         /// <param name="throughYear">Last year for which rules are generated (default: ten years from now). Rules that repeat

@@ -19,15 +19,15 @@ namespace tzdata
         /// <param name="throughYear">The final year for which adjustment rules are generated.</param>
         /// <param name="openEnded">Whether the generated rules remain valid through the maximum supported date.</param>
         /// <returns>A list of adjustment rules covering the requested year range.</returns>
-        private static List<TimeZoneInfo.AdjustmentRule> BuildYearRules(List<Step> steps, TimeSpan baseOffset, int throughYear, bool openEnded)
+        private static List<Rule> BuildYearRules(List<Step> steps, TimeSpan baseOffset, int throughYear, bool openEnded)
         {
-            var result = new List<TimeZoneInfo.AdjustmentRule>();
+            var result = new List<Rule>();
             var finalEnd = openEnded ? DateTime.MaxValue.Date : new DateTime(throughYear, 12, 31);
             var first = DateTime.MinValue.Date;
 
             if (steps.Count == 1)
             {
-                AddConstantRange(result, first, finalEnd, steps[0].Offset, baseOffset);
+                AddConstantRange(result, first, finalEnd, steps[0].Offset, steps[0].Standard, baseOffset);
                 return result;
             }
 
@@ -37,13 +37,13 @@ namespace tzdata
             int lastYear = Math.Min(throughYear, 9998);
 
             if (firstYear > 1)
-                AddConstantRange(result, first, new DateTime(Math.Min(firstYear - 1, lastYear), 12, 31), steps[0].Offset, baseOffset);
+                AddConstantRange(result, first, new DateTime(Math.Min(firstYear - 1, lastYear), 12, 31), steps[0].Offset, steps[0].Standard, baseOffset);
 
             for (int year = firstYear; year <= lastYear; year++)
                 AddYearRule(result, steps, baseOffset, year);
 
             if (openEnded && lastYear < 9999)
-                AddConstantRange(result, new DateTime(lastYear + 1, 1, 1), finalEnd, steps[steps.Count - 1].Offset, baseOffset);
+                AddConstantRange(result, new DateTime(lastYear + 1, 1, 1), finalEnd, steps[steps.Count - 1].Offset, steps[steps.Count - 1].Standard, baseOffset);
 
             return result;
         }
@@ -55,19 +55,21 @@ namespace tzdata
         /// <param name="steps">The time zone offset steps covering the year.</param>
         /// <param name="baseOffset">The base UTC offset of the time zone.</param>
         /// <param name="year">The calendar year for the adjustment rules.</param>
-        private static void AddYearRule(List<TimeZoneInfo.AdjustmentRule> rules, List<Step> steps, TimeSpan baseOffset, int year)
+        private static void AddYearRule(List<Rule> rules, List<Step> steps, TimeSpan baseOffset, int year)
         {
             var jan1 = new DateTime(year, 1, 1);
             var nextJan1 = jan1.AddYears(1);
 
-            // The year runs from local midnight to local midnight, so its UTC bounds depend on the offset in effect there.
-            var begin = Shift(jan1, -OffsetAt(steps, Shift(jan1, -baseOffset)));
-            var end = Shift(nextJan1, -OffsetAt(steps, Shift(nextJan1, -baseOffset)));
+            // .NET 11 looks up the transitions of a UTC instant by its UTC calendar year, so a change belongs to the year of its UTC time.
+            var begin = jan1;
+            var end = nextJan1;
 
-            var offsets = new List<TimeSpan> { OffsetAt(steps, begin) };
+            var first = IndexAt(steps, begin);
+            var offsets = new List<TimeSpan> { steps[first].Offset };
+            var standards = new List<TimeSpan> { steps[first].Standard };
             var times = new List<DateTime>();
 
-            for (int i = UpperBound(steps, begin); i < steps.Count && steps[i].Utc < end; i++)
+            for (int i = first + 1; i < steps.Count && steps[i].Utc < end; i++)
             {
                 var offset = Clamp(steps[i].Offset);
 
@@ -75,30 +77,42 @@ namespace tzdata
                     continue;
 
                 offsets.Add(offset);
+                standards.Add(steps[i].Standard);
                 times.Add(steps[i].Utc);
             }
 
             if (offsets.Count == 1)
             {
-                AddYearConstant(rules, year, offsets[0], baseOffset);
+                AddYearConstant(rules, year, offsets[0], standards[0], baseOffset);
                 return;
             }
 
-            if (!TryAddWindows(rules, year, offsets, times, baseOffset))
-                AddYearConstant(rules, year, DominantOffset(offsets, times, begin, end), baseOffset);
+            // The standard offset is only a rule property when it is the same throughout the year; otherwise (or when that
+            // does not work out) the year is described relative to the zone's base offset.
+            bool uniform = standards.TrueForAll(s => s == standards[0]);
+
+            if (uniform && TryAddWindows(rules, year, offsets, standards[0], times, baseOffset))
+                return;
+
+            if ((!uniform || standards[0] != baseOffset) && TryAddWindows(rules, year, offsets, baseOffset, times, baseOffset))
+                return;
+
+            int dominant = DominantIndex(offsets, times, begin, end);
+            AddYearConstant(rules, year, offsets[dominant], standards[dominant], baseOffset);
         }
 
         /// <summary>
-        /// Describes the year as base/daylight alternations with a single daylight delta. Local start times are in
-        /// standard time (UTC + base) and local end times in daylight wall time (UTC + base + delta), as in the rules .NET reads.
+        /// Describes the year as standard/daylight alternations with a single daylight delta. Local start times are in
+        /// standard time (UTC + standard) and local end times in daylight wall time (UTC + standard + delta), as in the rules .NET reads.
         /// </summary>
         /// <param name="rules">The adjustment rules to which the year's rules are added.</param>
         /// <param name="year">The calendar year for the adjustment rules.</param>
         /// <param name="offsets">The list of offsets covering the year.</param>
+        /// <param name="standard">The standard offset the year is described relative to.</param>
         /// <param name="times">The list of times corresponding to the offsets.</param>
         /// <param name="baseOffset">The base UTC offset of the time zone.</param>
         /// <returns>True if the rules were successfully added; otherwise, false.</returns>
-        private static bool TryAddWindows(List<TimeZoneInfo.AdjustmentRule> rules, int year, List<TimeSpan> offsets, List<DateTime> times, TimeSpan baseOffset)
+        private static bool TryAddWindows(List<Rule> rules, int year, List<TimeSpan> offsets, TimeSpan standard, List<DateTime> times, TimeSpan baseOffset)
         {
             if (offsets.Count > 3)
                 return false;
@@ -107,7 +121,7 @@ namespace tzdata
 
             foreach (var offset in offsets)
             {
-                if (offset == baseOffset)
+                if (offset == standard)
                     continue;
 
                 if (daylight.HasValue && daylight.Value != offset)
@@ -119,13 +133,13 @@ namespace tzdata
             if (!daylight.HasValue)
                 return false;
 
-            var delta = daylight.Value - baseOffset;
-            bool startsInDaylight = offsets[0] != baseOffset;
+            var delta = daylight.Value - standard;
+            bool startsInDaylight = offsets[0] != standard;
 
-            // Every change must alternate between base and daylight.
+            // Every change must alternate between standard and daylight.
             for (int i = 1; i < offsets.Count; i++)
             {
-                if ((offsets[i] != baseOffset) == (offsets[i - 1] != baseOffset))
+                if ((offsets[i] != standard) == (offsets[i - 1] != standard))
                     return false;
             }
 
@@ -137,26 +151,30 @@ namespace tzdata
             if (offsets.Count == 2 && startsInDaylight)
             {
                 start = jan1;
-                end = Shift(times[0], baseOffset + delta);
+                end = Shift(times[0], standard + delta);
+
+                // Daylight ends at the next local midnight: the end of this year's last day is the closest end that stays in the year.
+                if (end == dec31.AddDays(1))
+                    end = dec31.Add(EndOfDay);
             }
             else if (offsets.Count == 2)
             {
-                start = Shift(times[0], baseOffset);
+                start = Shift(times[0], standard);
                 end = dec31.Add(EndOfDay);
                 endsInDaylight = true;
             }
             else if (startsInDaylight)
             {
-                end = Shift(times[0], baseOffset + delta);
-                start = Shift(times[1], baseOffset);
+                end = Shift(times[0], standard + delta);
+                start = Shift(times[1], standard);
 
                 if (end.Year != year || start.Year != year || end >= start)
                     return false;
             }
             else
             {
-                start = Shift(times[0], baseOffset);
-                end = Shift(times[1], baseOffset + delta);
+                start = Shift(times[0], standard);
+                end = Shift(times[1], standard + delta);
 
                 if (start >= end)
                     return false;
@@ -165,12 +183,13 @@ namespace tzdata
             if (start.Year != year || end.Year != year || (offsets.Count == 2 && start >= end))
                 return false;
 
-            rules.Add(TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            rules.Add(CreateRule(
                 jan1, dec31, delta,
                 TimeZoneInfo.TransitionTime.CreateFixedDateRule(TimeOfDay(start.TimeOfDay), start.Month, start.Day),
                 endsInDaylight
                     ? YearEndMarker()
-                    : TimeZoneInfo.TransitionTime.CreateFixedDateRule(TimeOfDay(end.TimeOfDay), end.Month, end.Day)));
+                    : TimeZoneInfo.TransitionTime.CreateFixedDateRule(TimeOfDay(end.TimeOfDay), end.Month, end.Day),
+                standard - baseOffset));
 
             return true;
         }
@@ -182,10 +201,10 @@ namespace tzdata
         /// <param name="times">The list of times corresponding to the offsets.</param>
         /// <param name="begin">The start of the year.</param>
         /// <param name="end">The end of the year.</param>
-        /// <returns>The dominant offset for the year.</returns>
-        private static TimeSpan DominantOffset(List<TimeSpan> offsets, List<DateTime> times, DateTime begin, DateTime end)
+        /// <returns>The index of the dominant offset for the year.</returns>
+        private static int DominantIndex(List<TimeSpan> offsets, List<DateTime> times, DateTime begin, DateTime end)
         {
-            var best = offsets[0];
+            int best = 0;
             long bestTicks = -1;
 
             for (int i = 0; i < offsets.Count; i++)
@@ -196,7 +215,7 @@ namespace tzdata
 
                 if (ticks > bestTicks)
                 {
-                    best = offsets[i];
+                    best = i;
                     bestTicks = ticks;
                 }
             }
@@ -209,11 +228,12 @@ namespace tzdata
         /// </summary>
         /// <param name="rules">The adjustment rules to which the constant range is added.</param>
         /// <param name="year">The year for the constant adjustment range.</param>
-        /// <param name="offset">The adjustment offset applied throughout the year.</param>
+        /// <param name="offset">The total offset applied throughout the year.</param>
+        /// <param name="standard">The standard part of <paramref name="offset"/>.</param>
         /// <param name="baseOffset">The base UTC offset used to calculate the adjustment.</param>
-        private static void AddYearConstant(List<TimeZoneInfo.AdjustmentRule> rules, int year, TimeSpan offset, TimeSpan baseOffset)
+        private static void AddYearConstant(List<Rule> rules, int year, TimeSpan offset, TimeSpan standard, TimeSpan baseOffset)
         {
-            AddConstantRange(rules, new DateTime(year, 1, 1), new DateTime(year, 12, 31), offset, baseOffset);
+            AddConstantRange(rules, new DateTime(year, 1, 1), new DateTime(year, 12, 31), offset, standard, baseOffset);
         }
 
         /// <summary>
@@ -222,22 +242,25 @@ namespace tzdata
         /// <param name="rules">The adjustment rules to which the rule is added.</param>
         /// <param name="start">The start date of the adjustment period.</param>
         /// <param name="end">The end date of the adjustment period.</param>
-        /// <param name="offset">The offset to apply during the adjustment period.</param>
+        /// <param name="offset">The total offset to apply during the adjustment period.</param>
+        /// <param name="standard">The standard part of <paramref name="offset"/>.</param>
         /// <param name="baseOffset">The base offset used to calculate the adjustment.</param>
-        private static void AddConstantRange(List<TimeZoneInfo.AdjustmentRule> rules, DateTime start, DateTime end, TimeSpan offset, TimeSpan baseOffset)
+        private static void AddConstantRange(List<Rule> rules, DateTime start, DateTime end, TimeSpan offset, TimeSpan standard, TimeSpan baseOffset)
         {
             if (start > end)
                 return;
 
-            var delta = Clamp(offset) - baseOffset;
+            var baseDelta = standard - baseOffset;
+            var delta = offset - standard;
 
-            if (delta == TimeSpan.Zero)
+            if (baseDelta == TimeSpan.Zero && delta == TimeSpan.Zero)
                 return;
 
-            rules.Add(TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            rules.Add(CreateRule(
                 start, end, delta,
                 TimeZoneInfo.TransitionTime.CreateFixedDateRule(TimeOfDay(TimeSpan.Zero), 1, 1),
-                YearEndMarker()));
+                YearEndMarker(),
+                baseDelta));
         }
 
         /// <summary>
@@ -247,6 +270,14 @@ namespace tzdata
         /// <param name="utc">The UTC time at which to determine the offset.</param>
         /// <returns>The clamped UTC offset for the applicable transition step.</returns>
         private static TimeSpan OffsetAt(List<Step> steps, DateTime utc)
+        {
+            return Clamp(steps[IndexAt(steps, utc)].Offset);
+        }
+
+        /// <summary>
+        /// Gets the index of the step that is in effect at the specified UTC time.
+        /// </summary>
+        private static int IndexAt(List<Step> steps, DateTime utc)
         {
             int lo = 0, hi = steps.Count - 1;
 
@@ -258,29 +289,6 @@ namespace tzdata
                     lo = mid;
                 else
                     hi = mid - 1;
-            }
-
-            return Clamp(steps[lo].Offset);
-        }
-        
-        /// <summary>
-        /// Finds the index of the first step with a UTC time greater than the specified time.
-        /// </summary>
-        /// <param name="steps">The list of steps to search.</param>
-        /// <param name="utc">The UTC time to compare.</param>
-        /// <returns>The index of the first step with a UTC time greater than the specified time.</returns>
-        private static int UpperBound(List<Step> steps, DateTime utc)
-        {
-            int lo = 0, hi = steps.Count;
-
-            while (lo < hi)
-            {
-                int mid = (lo + hi) / 2;
-
-                if (steps[mid].Utc <= utc)
-                    lo = mid + 1;
-                else
-                    hi = mid;
             }
 
             return lo;

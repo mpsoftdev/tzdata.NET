@@ -122,6 +122,21 @@ namespace tzdata
             if (line.UntilType == 's') 
                 return std;
 
+            // A wall-clock until belongs to the state in effect just before it, so a line that ends
+            // exactly at a DST end does not borrow the state from after that transition.
+            var save = StateAt(data, line, std.AddDays(-1)).Save;
+            var utc = std - save;
+
+            for (int i = 0; i < 3; i++)
+            {
+                var before = StateAt(data, line, utc.AddTicks(-1)).Save;
+                if (before == save)
+                    return utc;
+
+                save = before;
+                utc = std - save;
+            }
+
             return std - StateAt(data, line, std).Save;
         }
 
